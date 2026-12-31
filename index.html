@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 加速器資料流模擬器 — NVDLA / TPU / Eyeriss</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --primary: #2563eb;
+    --primary-soft: #dbeafe;
+    --input-color: #0284c7;
+    --input-bg: #e0f2fe;
+    --weight-color: #d97706;
+    --weight-bg: #fef3c7;
+    --psum-color: #059669;
+    --psum-bg: #d1fae5;
+    --spatial-color: #7c3aed;
+    --spatial-bg: #ede9fe;
+    --code-bg: #0f172a;
+    --code-text: #e2e8f0;
+    --code-hl: rgba(56, 189, 248, 0.22);
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  [data-theme="dark"] {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-2: #334155;
+    --border: #334155;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --primary: #3b82f6;
+    --primary-soft: rgba(59, 130, 246, 0.2);
+    --input-color: #38bdf8;
+    --input-bg: rgba(56, 189, 248, 0.16);
+    --weight-color: #fbbf24;
+    --weight-bg: rgba(251, 191, 36, 0.16);
+    --psum-color: #34d399;
+    --psum-bg: rgba(52, 211, 153, 0.16);
+    --spatial-color: #a78bfa;
+    --spatial-bg: rgba(167, 139, 250, 0.18);
+    --code-bg: #020617;
+    --code-text: #e2e8f0;
+    --code-hl: rgba(56, 189, 248, 0.25);
+    --shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 14px;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .app {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Header & Tabs */
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-shadow: var(--shadow);
+  }
+
+  .title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .title-group h1 {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .badge-cycle {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--primary-soft);
+    color: var(--primary);
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .tab-btn:hover {
+    color: var(--text);
+    border-color: var(--primary);
+  }
+
+  .tab-btn.active {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+  }
+
+  .theme-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  /* Controls Bar */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-shadow: var(--shadow);
+  }
+
+  .btn-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ctrl-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s;
+  }
+
+  .ctrl-btn:hover { border-color: var(--primary); }
+
+  .ctrl-btn.primary {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+
+  .speed-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .speed-wrap input[type="range"] {
+    width: 100px;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+
+  /* Main Grid */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  @media (max-width: 820px) {
+    .main-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .canvas-box {
+    width: 100%;
+    position: relative;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 410px;
+  }
+
+  /* Info & Code Panel */
+  .status-banner {
+    background: var(--surface-2);
+    border-left: 4px solid var(--primary);
+    border-radius: 6px;
+    padding: 9px 11px;
+    font-size: 13px;
+  }
+
+  .status-banner strong {
+    color: var(--primary);
+  }
+
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+  }
+
+  .pill.input { background: var(--input-bg); color: var(--input-color); }
+  .pill.weight { background: var(--weight-bg); color: var(--weight-color); }
+  .pill.psum { background: var(--psum-bg); color: var(--psum-color); }
+  .pill.spatial { background: var(--spatial-bg); color: var(--spatial-color); }
+
+  .code-box {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    overflow-x: auto;
+    flex: 1;
+  }
+
+  .code-line {
+    padding: 1px 6px;
+    border-radius: 4px;
+    white-space: pre;
+    transition: background 0.15s;
+  }
+
+  .code-line.hl {
+    background: var(--code-hl);
+    font-weight: 600;
+  }
+
+  .kw-temp { color: #38bdf8; }
+  .kw-spat { color: #c084fc; font-weight: 700; }
+  .kw-cmt  { color: #64748b; }
+  .kw-var  { color: #fbbf24; }
+  .kw-out  { color: #34d399; }
+
+  .notes {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border-radius: 8px;
+    padding: 9px 11px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="title-group">
+      <h1>AI 加速器資料流模擬器</h1>
+      <span class="badge-cycle" id="cycleBadge">Cycle: 0</span>
+    </div>
+    <div class="tabs" id="modeTabs">
+      <button class="tab-btn active" data-mode="nvdla">NVDLA (C,K 平行)</button>
+      <button class="tab-btn" data-mode="tpu">TPU (Systolic / WS)</button>
+      <button class="tab-btn" data-mode="eyeriss">Eyeriss (Row Stationary)</button>
+    </div>
+    <button class="theme-btn" id="themeBtn" title="切換淺色/深色主題">🌓 主題</button>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="btn-group">
+      <button class="ctrl-btn primary" id="playBtn">▶ 播放</button>
+      <button class="ctrl-btn" id="stepBtn">⏭ 單步 +1</button>
+      <button class="ctrl-btn" id="resetBtn">↺ 重置</button>
+    </div>
+
+    <div class="speed-wrap">
+      <span>速度</span>
+      <input type="range" id="speedSlider" min="0.4" max="2.4" step="0.2" value="1.0">
+      <span id="speedVal">1.0x</span>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="dot" style="background:var(--input-color)"></span>Input (廣播/流動)</span>
+      <span class="legend-item"><span class="dot" style="background:var(--weight-color)"></span>Weight (權重)</span>
+      <span class="legend-item"><span class="dot" style="background:var(--psum-color)"></span>Partial Sum (累加)</span>
+      <span class="legend-item"><span class="dot" style="background:var(--spatial-color)"></span>Spatial Parallel</span>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="main-grid">
+    <!-- Left: Canvas -->
+    <div class="card">
+      <div class="card-title">
+        <span id="archTitle">NVDLA 風格 — 4×4 MAC 陣列 + Adder Tree</span>
+        <span id="archSub" style="font-weight:500; font-size:12px;">parallel_for (k, c)</span>
+      </div>
+      <div class="canvas-box">
+        <canvas id="simCanvas"></canvas>
+      </div>
+      <div class="status-banner" id="statusBanner"></div>
+    </div>
+
+    <!-- Right: Code & Architecture Notes -->
+    <div class="card">
+      <div class="card-title">
+        <span>對應 Loop Nest 與資料流特性</span>
+      </div>
+      <div class="pills" id="archPills"></div>
+      <div class="code-box" id="codeBox"></div>
+      <div class="notes" id="archNotes"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ===== State =====
+  let mode = 'nvdla'; // 'nvdla' | 'tpu' | 'eyeriss'
+  let cycle = 0;
+  let playing = true;
+  let speed = 1.0;
+  let animPhase = 0; // 0..1 interpolation within current cycle
+  let lastTime = 0;
+  const BASE_CYCLE_MS = 1350;
+
+  // ===== DOM =====
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const cycleBadge = document.getElementById('cycleBadge');
+  const playBtn = document.getElementById('playBtn');
+  const stepBtn = document.getElementById('stepBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const speedSlider = document.getElementById('speedSlider');
+  const speedVal = document.getElementById('speedVal');
+  const archTitle = document.getElementById('archTitle');
+  const archSub = document.getElementById('archSub');
+  const statusBanner = document.getElementById('statusBanner');
+  const archPills = document.getElementById('archPills');
+  const codeBox = document.getElementById('codeBox');
+  const archNotes = document.getElementById('archNotes');
+  const themeBtn = document.getElementById('themeBtn');
+
+  // Theme init (auto detect prefers-color-scheme)
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+  themeBtn.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+    draw();
+  });
+
+  // ===== Architecture Metadata =====
+  const ARCH_META = {
+    nvdla: {
+      title: 'NVDLA 風格 — 4×4 MAC 陣列 + Adder Tree',
+      sub: 'Spatial: parallel_for (k, c)',
+      pills: [
+        { cls: 'spatial', text: '平行展開: C (欄) × K (列)' },
+        { cls: 'input',   text: 'Input: 沿 K 方向廣播' },
+        { cls: 'psum',    text: 'Output: 偏 OS 原地累加' }
+      ],
+      notes: '每個 Cycle 同時計算 4 個 Input Channel (c) × 4 個 Output Channel (k)，右側 Adder Tree 立即將同列 4 個乘積加總。因為 r, s 在 p, q 內層，Partial Sum 會留在累加器中直到 3×3 歸約完畢才寫出。',
+      code: [
+        { id: 'pq', text: '<span class="kw-temp">for</span> (p, q in Output_HW)            <span class="kw-cmt">// Temporal: 切換輸出像素</span>' },
+        { id: 'rs', text: '  <span class="kw-temp">for</span> (r = 0..2, s = 0..2)          <span class="kw-cmt">// Temporal: 歸約 3×3 Kernel</span>' },
+        { id: 'pk', text: '    <span class="kw-spat">parallel_for</span> (k = 0..3) {       <span class="kw-cmt">// Spatial: 4 組獨立硬體列</span>' },
+        { id: 'pc', text: '      <span class="kw-spat">parallel_for</span> (c = 0..3)       <span class="kw-cmt">// Spatial: Adder Tree 同時加總</span>' },
+        { id: 'op', text: '        <span class="kw-out">O[k][p][q]</span> += <span class="kw-temp">I[c][p+r][q+s]</span> * <span class="kw-var">W[k][c][r][s]</span>;' },
+        { id: 'cl', text: '    }' }
+      ]
+    },
+    tpu: {
+      title: 'TPU 風格 — 4×4 Systolic Array (Weight Stationary)',
+      sub: 'GEMM: M = N×P×Q 逐拍流入',
+      pills: [
+        { cls: 'weight',  text: 'Weight: 預載鎖死在 PE (WS)' },
+        { cls: 'input',   text: 'Input: 左→右 脈動波前流入' },
+        { cls: 'psum',    text: 'Partial Sum: 上→下 累加流出' }
+      ],
+      notes: '權重預先載入並固定在每個 PE 裡不動。Input 向量 (m0, m1, m2...) 從左側以對角波前 (Wavefront) 錯開一拍流入，Partial Sum 由上往下累加流出，展現極高的運算密度與權重重用率。',
+      code: [
+        { id: 'wt', text: '<span class="kw-cmt">// 預先載入 4×4 Weight Tile 並固定在陣列中 (Weight Stationary)</span>' },
+        { id: 'm',  text: '<span class="kw-temp">for</span> (m = 0..M-1)                    <span class="kw-cmt">// Temporal: M = N×P×Q 逐拍流入</span>' },
+        { id: 'pk', text: '  <span class="kw-spat">parallel_for</span> (k_out = 0..3)       <span class="kw-cmt">// Spatial: 陣列欄 (Output Ch)</span>' },
+        { id: 'pc', text: '    <span class="kw-spat">parallel_for</span> (k_red = 0..3)     <span class="kw-cmt">// Spatial: 陣列列 (C×R×S 歸約)</span>' },
+        { id: 'op', text: '      <span class="kw-out">O[m][k_out]</span> += <span class="kw-temp">I_im2col[m][k_red]</span> * <span class="kw-var">W[k_red][k_out]</span>;' }
+      ]
+    },
+    eyeriss: {
+      title: 'Eyeriss 風格 — 3×3 2D PE 陣列 (Row Stationary)',
+      sub: 'Spatial: (p, r) | Innermost Temporal: (q, s)',
+      pills: [
+        { cls: 'spatial', text: '平行展開: P (輸出列) × R (濾波列)' },
+        { cls: 'input',   text: 'Input Row: 沿對角線 (p+r) 廣播' },
+        { cls: 'weight',  text: 'PE 內部: 固定 1D Weight Row' }
+      ],
+      notes: '最內層 (q, s) 反而是 Temporal 迴圈，在單一 PE 內以 1D 滑動視窗重複利用整條 Weight Row 與 Input Row；相同 p+r 的斜對角 PE 共享同一條 Input Row，算完的 Partial Sum 沿垂直方向加總。',
+      code: [
+        { id: 'ck', text: '<span class="kw-temp">for</span> (n, k, c)                       <span class="kw-cmt">// Temporal: 外層 Channel 迴圈</span>' },
+        { id: 'pp', text: '  <span class="kw-spat">parallel_for</span> (p = 0..2)           <span class="kw-cmt">// Spatial: 陣列欄 (Output Row)</span>' },
+        { id: 'pr', text: '    <span class="kw-spat">parallel_for</span> (r = 0..2)         <span class="kw-cmt">// Spatial: 陣列列 (Filter Row)</span>' },
+        { id: 'qs', text: '      <span class="kw-temp">for</span> (q = 0..3, s = 0..2)      <span class="kw-cmt">// Temporal: PE 內部 1D 滑動視窗</span>' },
+        { id: 'op', text: '        <span class="kw-out">O[p][q]</span> += <span class="kw-temp">I[p+r][q+s]</span> * <span class="kw-var">W[r][s]</span>;' }
+      ]
+    }
+  };
+
+  // ===== Helpers =====
+  function getVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawArrow(ctx, x1, y1, x2, y2, color, width = 2, head = 7) {
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function renderMeta() {
+    const meta = ARCH_META[mode];
+    archTitle.textContent = meta.title;
+    archSub.textContent = meta.sub;
+    archPills.innerHTML = meta.pills.map(p => `<span class="pill ${p.cls}">${p.text}</span>`).join('');
+    codeBox.innerHTML = meta.code.map(l => `<div class="code-line" data-id="${l.id}">${l.text}</div>`).join('');
+    archNotes.textContent = meta.notes;
+    updateHighlights();
+  }
+
+  function updateHighlights() {
+    cycleBadge.textContent = `Cycle: ${cycle}`;
+    const lines = codeBox.querySelectorAll('.code-line');
+    lines.forEach(el => el.classList.remove('hl'));
+
+    if (mode === 'nvdla') {
+      const rsIdx = cycle % 9;
+      const r = Math.floor(rsIdx / 3);
+      const s = rsIdx % 3;
+      const pix = Math.floor(cycle / 9) % 4;
+      const p = Math.floor(pix / 2), q = pix % 2;
+      ['rs', 'pk', 'pc', 'op'].forEach(id => {
+        const el = codeBox.querySelector(`[data-id="${id}"]`);
+        if (el) el.classList.add('hl');
+      });
+      const done = (rsIdx === 8);
+      statusBanner.innerHTML = `<strong>Cycle ${cycle}</strong>｜目前像素 <code>(p=${p}, q=${q})</code>、Kernel <code>(r=${r}, s=${s})</code>：4 個 <code>c</code> 的 Input 向下廣播，4 組 <code>k</code> 同時乘加並經由 Adder Tree 累加至 <code>O[k][${p}][${q}]</code>${done ? '（<strong>本像素歸約完成，寫出！</strong>）' : '（Partial Sum 留在原地）'}。`;
+    } else if (mode === 'tpu') {
+      const activeCount = countTpuActive(cycle);
+      ['m', 'pk', 'pc', 'op'].forEach(id => {
+        const el = codeBox.querySelector(`[data-id="${id}"]`);
+        if (el) el.classList.add('hl');
+      });
+      statusBanner.innerHTML = `<strong>Cycle ${cycle}</strong>｜權重 <code>W</code> 鎖定於 16 個 PE 不動；Input <code>m</code> 沿對角波前向右傳遞，目前有 <strong>${activeCount} / 16</strong> 個 PE 正在乘加，Partial Sum 逐拍往下累加流出。`;
+    } else {
+      const stepInRow = cycle % 12; // q=0..3, s=0..2
+      const q = Math.floor(stepInRow / 3);
+      const s = stepInRow % 3;
+      ['pp', 'pr', 'qs', 'op'].forEach(id => {
+        const el = codeBox.querySelector(`[data-id="${id}"]`);
+        if (el) el.classList.add('hl');
+      });
+      const vSum = (s === 2);
+      statusBanner.innerHTML = `<strong>Cycle ${cycle}</strong>｜所有 3×3 PE 同時處理不同 <code>(p, r)</code> 橫排，PE 內部執行 1D 滑動視窗 <code>(q=${q}, s=${s})</code>；相同 <code>p+r</code> 的斜對角共享 Input Row${vSum ? '，本拍將 1D Psum 垂直累加！' : '。'}`;
+    }
+  }
+
+  function countTpuActive(cyc) {
+    let cnt = 0;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const m = cyc - r - c;
+        if (m >= 0 && m < 6) cnt++;
+      }
+    }
+    return cnt;
+  }
+
+  // ===== Drawing Functions =====
+  function draw() {
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
+    if (!W || !H) return;
+
+    const bg = getVar('--surface-2');
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    if (mode === 'nvdla') drawNVDLA(W, H);
+    else if (mode === 'tpu') drawTPU(W, H);
+    else drawEyeriss(W, H);
+  }
+
+  // --- 1. NVDLA ---
+  function drawNVDLA(W, H) {
+    const cInput = getVar('--input-color');
+    const cInputBg = getVar('--input-bg');
+    const cWeight = getVar('--weight-color');
+    const cWeightBg = getVar('--weight-bg');
+    const cPsum = getVar('--psum-color');
+    const cPsumBg = getVar('--psum-bg');
+    const cSpatial = getVar('--spatial-color');
+    const cText = getVar('--text');
+    const cMuted = getVar('--text-muted');
+    const cSurf = getVar('--surface');
+    const cBorder = getVar('--border');
+
+    const rsIdx = cycle % 9;
+    const r = Math.floor(rsIdx / 3);
+    const s = rsIdx % 3;
+    const pix = Math.floor(cycle / 9) % 4;
+    const p = Math.floor(pix / 2), q = pix % 2;
+
+    const padX = Math.max(18, W * 0.04);
+    const gridX = padX + 44;
+    const gridY = 76;
+    const availW = W - gridX - padX;
+    const peGap = 10;
+    const treeW = Math.min(72, availW * 0.16);
+    const accW = Math.min(84, availW * 0.20);
+    const arrayW = availW - treeW - accW - 36;
+    const peW = Math.min(74, (arrayW - peGap * 3) / 4);
+    const peH = 58;
+    const rowGap = 16;
+
+    // Header labels
+    ctx.font = '700 12px sans-serif';
+    ctx.fillStyle = cInput;
+    ctx.textAlign = 'center';
+    for (let c = 0; c < 4; c++) {
+      const cx = gridX + c * (peW + peGap) + peW / 2;
+      roundRect(ctx, cx - peW * 0.46, 16, peW * 0.92, 28, 6);
+      ctx.fillStyle = cInputBg;
+      ctx.fill();
+      ctx.strokeStyle = cInput;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = cInput;
+      ctx.fillText(`I[c${c}]`, cx, 34);
+
+      // Vertical broadcast line
+      ctx.save();
+      ctx.strokeStyle = cInput;
+      ctx.globalAlpha = 0.35;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx, 44);
+      ctx.lineTo(cx, gridY + 3 * (peH + rowGap) + peH / 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Animated broadcast pulse travelling down
+      const travelY = 44 + animPhase * (3 * (peH + rowGap) + 12);
+      ctx.beginPath();
+      ctx.arc(cx, travelY, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = cInput;
+      ctx.fill();
+    }
+
+    // Spatial C label
+    ctx.font = '600 11px sans-serif';
+    ctx.fillStyle = cSpatial;
+    ctx.textAlign = 'left';
+    ctx.fillText('← parallel_for (c = 0..3) 空間展開 →', gridX, 62);
+
+    // Draw rows (k = 0..3)
+    const treeX = gridX + 4 * (peW + peGap) + 8;
+    const accX = treeX + treeW + 20;
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = cPsum;
+    ctx.font = '700 11px sans-serif';
+    ctx.fillText('Adder Tree', treeX + treeW / 2, 62);
+    ctx.fillText('Psum (OS)', accX + accW / 2, 62);
+
+    for (let k = 0; k < 4; k++) {
+      const ry = gridY + k * (peH + rowGap);
+
+      // Row K label
+      ctx.font = '700 12px sans-serif';
+      ctx.fillStyle = cSpatial;
+      ctx.textAlign = 'right';
+      ctx.fillText(`k=${k}`, gridX - 10, ry + peH / 2 + 4);
+
+      // Horizontal flow line to Adder Tree
+      ctx.save();
+      ctx.strokeStyle = cPsum;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gridX + peW / 2, ry + peH / 2);
+      ctx.lineTo(treeX, ry + peH / 2);
+      ctx.stroke();
+      ctx.restore();
+
+      for (let c = 0; c < 4; c++) {
+        const px = gridX + c * (peW + peGap);
+        roundRect(ctx, px, ry, peW, peH, 8);
+        ctx.fillStyle = cSurf;
+        ctx.fill();
+        ctx.strokeStyle = cBorder;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Weight badge inside PE
+        roundRect(ctx, px + 5, ry + 6, peW - 10, 20, 4);
+        ctx.fillStyle = cWeightBg;
+        ctx.fill();
+        ctx.fillStyle = cWeight;
+        ctx.font = '700 10.5px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`W[${k},${c}]`, px + peW / 2, ry + 20);
+
+        // MAC op text
+        ctx.fillStyle = cMuted;
+        ctx.font = '600 10px monospace';
+        ctx.fillText(`r${r}s${s} MAC`, px + peW / 2, ry + 43);
+      }
+
+      // Animated dot flowing into Adder Tree (second half of cycle)
+      if (animPhase > 0.35) {
+        const t = Math.min(1, (animPhase - 0.35) / 0.55);
+        const dotX = gridX + 3 * (peW + peGap) + peW + t * (treeX - (gridX + 3 * (peW + peGap) + peW));
+        ctx.beginPath();
+        ctx.arc(dotX, ry + peH / 2, 4, 0, Math.PI * 2);
+        ctx.fillStyle = cPsum;
+        ctx.fill();
+      }
+
+      // Adder Tree box
+      roundRect(ctx, treeX, ry + 6, treeW, peH - 12, 8);
+      ctx.fillStyle = cPsumBg;
+      ctx.fill();
+      ctx.strokeStyle = cPsum;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = cPsum;
+      ctx.font = '700 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Σ (c0..3)', treeX + treeW / 2, ry + peH / 2 + 4);
+
+      // Arrow to Accumulator
+      drawArrow(ctx, treeX + treeW + 2, ry + peH / 2, accX - 3, ry + peH / 2, cPsum, 1.8, 6);
+
+      // Output Accumulator (OS)
+      const isDone = (rsIdx === 8);
+      roundRect(ctx, accX, ry + 3, accW, peH - 6, 8);
+      ctx.fillStyle = isDone ? cPsum : cSurf;
+      ctx.fill();
+      ctx.strokeStyle = cPsum;
+      ctx.lineWidth = isDone ? 2.5 : 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = isDone ? '#ffffff' : cText;
+      ctx.font = '700 11px monospace';
+      ctx.fillText(`O[k${k}][${p},${q}]`, accX + accW / 2, ry + 23);
+
+      // Progress bar inside accumulator (rsIdx+1)/9
+      const barW = accW - 14;
+      const barX = accX + 7;
+      const barY = ry + 34;
+      roundRect(ctx, barX, barY, barW, 8, 4);
+      ctx.fillStyle = isDone ? 'rgba(255,255,255,0.35)' : cPsumBg;
+      ctx.fill();
+      roundRect(ctx, barX, barY, barW * ((rsIdx + 1) / 9), 8, 4);
+      ctx.fillStyle = isDone ? '#ffffff' : cPsum;
+      ctx.fill();
+    }
+
+    // Bottom caption
+    ctx.font = '600 11.5px sans-serif';
+    ctx.fillStyle = cMuted;
+    ctx.textAlign = 'left';
+    ctx.fillText(`目前歸約進度：Kernel (${r},${s}) → 第 ${rsIdx + 1} / 9 拍（算完 9 拍才寫回 SRAM）`, gridX, H - 14);
+  }
+
+  // --- 2. TPU Systolic Array ---
+  function drawTPU(W, H) {
+    const cInput = getVar('--input-color');
+    const cInputBg = getVar('--input-bg');
+    const cWeight = getVar('--weight-color');
+    const cWeightBg = getVar('--weight-bg');
+    const cPsum = getVar('--psum-color');
+    const cPsumBg = getVar('--psum-bg');
+    const cSpatial = getVar('--spatial-color');
+    const cText = getVar('--text');
+    const cMuted = getVar('--text-muted');
+    const cSurf = getVar('--surface');
+    const cBorder = getVar('--border');
+
+    const peW = Math.min(78, (W - 210) / 4);
+    const peH = 56;
+    const gapX = 22;
+    const gapY = 18;
+    const totalW = 4 * peW + 3 * gapX;
+    const gridX = Math.max(115, (W - totalW) / 2 + 28);
+    const gridY = 58;
+
+    // Column headers (k_out)
+    ctx.font = '700 11.5px sans-serif';
+    ctx.textAlign = 'center';
+    for (let c = 0; c < 4; c++) {
+      const cx = gridX + c * (peW + gapX) + peW / 2;
+      ctx.fillStyle = cSpatial;
+      ctx.fillText(`k_out=${c}`, cx, 24);
+      ctx.fillStyle = cPsum;
+      ctx.font = '600 10px monospace';
+      ctx.fillText('psum=0 ↓', cx, 42);
+      ctx.font = '700 11.5px sans-serif';
+    }
+
+    // Left Input Queue (Skewed Wavefront)
+    for (let r = 0; r < 4; r++) {
+      const ry = gridY + r * (peH + gapY);
+      const nextM = cycle - r;
+      const boxW = 74;
+      const boxX = gridX - boxW - 24;
+
+      roundRect(ctx, boxX, ry + 10, boxW, peH - 20, 6);
+      const valid = nextM >= 0 && nextM < 6;
+      ctx.fillStyle = valid ? cInputBg : cSurf;
+      ctx.fill();
+      ctx.strokeStyle = valid ? cInput : cBorder;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = valid ? cInput : cMuted;
+      ctx.font = '700 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(valid ? `I[m${nextM},c${r}]` : 'idle / 0', boxX + boxW / 2, ry + peH / 2 + 4);
+
+      if (valid) {
+        drawArrow(ctx, boxX + boxW + 3, ry + peH / 2, gridX - 4, ry + peH / 2, cInput, 1.8, 6);
+      }
+    }
+
+    // Draw 4x4 Systolic PEs
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const px = gridX + c * (peW + gapX);
+        const py = gridY + r * (peH + gapY);
+        const m = cycle - r - c;
+        const active = (m >= 0 && m < 6);
+
+        // Horizontal arrow to next PE
+        if (c < 3) {
+          drawArrow(ctx, px + peW + 2, py + peH / 2, px + peW + gapX - 3, py + peH / 2, active ? cInput : cBorder, active ? 2 : 1.2, 5);
+        }
+        // Vertical arrow to next PE
+        if (r < 3) {
+          drawArrow(ctx, px + peW / 2, py + peH + 2, px + peW / 2, py + peH + gapY - 3, active ? cPsum : cBorder, active ? 2 : 1.2, 5);
+        }
+
+        // PE Box
+        roundRect(ctx, px, py, peW, peH, 8);
+        ctx.fillStyle = active ? cWeightBg : cSurf;
+        ctx.fill();
+        ctx.strokeStyle = active ? cWeight : cBorder;
+        ctx.lineWidth = active ? 2 : 1.4;
+        ctx.stroke();
+
+        // Stationary Weight label
+        ctx.fillStyle = cWeight;
+        ctx.font = '700 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`🔒W[${r},${c}]`, px + peW / 2, py + 21);
+
+        // Active token
+        ctx.fillStyle = active ? cInput : cMuted;
+        ctx.font = '700 10.5px monospace';
+        ctx.fillText(active ? `m${m} →` : 'wait', px + peW / 2, py + 41);
+
+        // Animated moving packets when active
+        if (active) {
+          if (c < 3) {
+            const dx = px + peW + animPhase * gapX;
+            ctx.beginPath();
+            ctx.arc(dx, py + peH / 2, 3.8, 0, Math.PI * 2);
+            ctx.fillStyle = cInput;
+            ctx.fill();
+          }
+          if (r < 3) {
+            const dy = py + peH + animPhase * gapY;
+            ctx.beginPath();
+            ctx.arc(px + peW / 2, dy, 3.8, 0, Math.PI * 2);
+            ctx.fillStyle = cPsum;
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    // Bottom Outputs draining out
+    const outY = gridY + 4 * (peH + gapY) - 4;
+    for (let c = 0; c < 4; c++) {
+      const px = gridX + c * (peW + gapX);
+      const outM = cycle - 3 - c;
+      const done = (outM >= 0 && outM < 6);
+      drawArrow(ctx, px + peW / 2, gridY + 3 * (peH + gapY) + peH + 2, px + peW / 2, outY - 2, done ? cPsum : cBorder, 1.8, 5);
+      roundRect(ctx, px + 4, outY, peW - 8, 26, 6);
+      ctx.fillStyle = done ? cPsumBg : cSurf;
+      ctx.fill();
+      ctx.strokeStyle = done ? cPsum : cBorder;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = done ? cPsum : cMuted;
+      ctx.font = '700 10.5px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(done ? `O[m${outM},k${c}]` : '—', px + peW / 2, outY + 17);
+    }
+
+    ctx.font = '600 11px sans-serif';
+    ctx.fillStyle = cMuted;
+    ctx.textAlign = 'left';
+    ctx.fillText('對角波前 (Skewed Wavefront) 確保 Partial Sum 往下走剛好遇見同一個 m 的下一個 k_red', 16, H - 10);
+  }
+
+  // --- 3. Eyeriss Row Stationary ---
+  function drawEyeriss(W, H) {
+    const cInput = getVar('--input-color');
+    const cInputBg = getVar('--input-bg');
+    const cWeight = getVar('--weight-color');
+    const cWeightBg = getVar('--weight-bg');
+    const cPsum = getVar('--psum-color');
+    const cPsumBg = getVar('--psum-bg');
+    const cSpatial = getVar('--spatial-color');
+    const cText = getVar('--text');
+    const cMuted = getVar('--text-muted');
+    const cSurf = getVar('--surface');
+    const cBorder = getVar('--border');
+
+    const stepInRow = cycle % 12;
+    const q = Math.floor(stepInRow / 3);
+    const s = stepInRow % 3;
+
+    const peW = Math.min(120, (W - 180) / 3);
+    const peH = 74;
+    const gapX = 28;
+    const gapY = 24;
+    const totalW = 3 * peW + 2 * gapX;
+    const gridX = Math.max(96, (W - totalW) / 2 + 24);
+    const gridY = 52;
+
+    // Diagonal Input Row Sharing Lines (same p + r)
+    const diagColors = ['#0284c7', '#0ea5e9', '#38bdf8', '#0369a1', '#06b6d4'];
+    for (let sum = 0; sum <= 4; sum++) {
+      const pts = [];
+      for (let r = 0; r < 3; r++) {
+        const p = sum - r;
+        if (p >= 0 && p < 3) {
+          pts.push({
+            x: gridX + p * (peW + gapX) + peW / 2,
+            y: gridY + r * (peH + gapY) + peH / 2
+          });
+        }
+      }
+      if (pts.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = cInput;
+        ctx.globalAlpha = 0.28 + 0.22 * Math.sin(animPhase * Math.PI);
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Column headers (Output Row p)
+    ctx.font = '700 12px sans-serif';
+    ctx.textAlign = 'center';
+    for (let p = 0; p < 3; p++) {
+      const cx = gridX + p * (peW + gapX) + peW / 2;
+      ctx.fillStyle = cSpatial;
+      ctx.fillText(`Output Row p=${p}`, cx, 32);
+    }
+
+    // Row labels (Filter Row r)
+    for (let r = 0; r < 3; r++) {
+      const ry = gridY + r * (peH + gapY);
+      ctx.fillStyle = cWeight;
+      ctx.font = '700 11.5px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`W_row[${r}] →`, gridX - 12, ry + peH / 2 + 4);
+    }
+
+    // Draw 3x3 PEs
+    for (let r = 0; r < 3; r++) {
+      for (let p = 0; p < 3; p++) {
+        const px = gridX + p * (peW + gapX);
+        const py = gridY + r * (peH + gapY);
+
+        // Vertical psum accumulation arrows
+        if (r < 2) {
+          const highlight = (s === 2);
+          drawArrow(ctx, px + peW / 2, py + peH + 2, px + peW / 2, py + peH + gapY - 3, highlight ? cPsum : cBorder, highlight ? 2.4 : 1.5, 6);
+          if (highlight) {
+            const dy = py + peH + animPhase * gapY;
+            ctx.beginPath();
+            ctx.arc(px + peW / 2, dy, 4, 0, Math.PI * 2);
+            ctx.fillStyle = cPsum;
+            ctx.fill();
+          }
+        }
+
+        // PE card
+        roundRect(ctx, px, py, peW, peH, 9);
+        ctx.fillStyle = cSurf;
+        ctx.fill();
+        ctx.strokeStyle = cBorder;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Top tags: I_row[p+r] & W_row[r]
+        ctx.font = '700 10.5px monospace';
+        ctx.textAlign = 'center';
+        roundRect(ctx, px + 6, py + 6, (peW - 16) / 2, 19, 4);
+        ctx.fillStyle = cInputBg;
+        ctx.fill();
+        ctx.fillStyle = cInput;
+        ctx.fillText(`I_r${p + r}`, px + 6 + (peW - 16) / 4, py + 19);
+
+        roundRect(ctx, px + 10 + (peW - 16) / 2, py + 6, (peW - 16) / 2, 19, 4);
+        ctx.fillStyle = cWeightBg;
+        ctx.fill();
+        ctx.fillStyle = cWeight;
+        ctx.fillText(`W_r${r}`, px + 10 + (peW - 16) * 0.75, py + 19);
+
+        // Innermost Temporal (q, s) indicator
+        ctx.fillStyle = cText;
+        ctx.font = '600 10.5px monospace';
+        ctx.fillText(`1D Conv: q=${q}, s=${s}`, px + peW / 2, py + 43);
+
+        // Mini sliding window progress bar
+        const barW = peW - 16;
+        const barX = px + 8;
+        const barY = py + 53;
+        roundRect(ctx, barX, barY, barW, 8, 4);
+        ctx.fillStyle = cPsumBg;
+        ctx.fill();
+        roundRect(ctx, barX, barY, barW * ((stepInRow + 1) / 12), 8, 4);
+        ctx.fillStyle = cPsum;
+        ctx.fill();
+      }
+    }
+
+    // Bottom Output Row accumulators
+    const outY = gridY + 3 * (peH + gapY) - 4;
+    for (let p = 0; p < 3; p++) {
+      const px = gridX + p * (peW + gapX);
+      const highlight = (s === 2);
+      drawArrow(ctx, px + peW / 2, gridY + 2 * (peH + gapY) + peH + 2, px + peW / 2, outY - 2, highlight ? cPsum : cBorder, highlight ? 2.2 : 1.5, 6);
+      roundRect(ctx, px + 8, outY, peW - 16, 26, 6);
+      ctx.fillStyle = highlight ? cPsumBg : cSurf;
+      ctx.fill();
+      ctx.strokeStyle = cPsum;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = cPsum;
+      ctx.font = '700 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`O_row[${p}][q=${q}]`, px + peW / 2, outY + 17);
+    }
+
+    ctx.font = '600 11px sans-serif';
+    ctx.fillStyle = cMuted;
+    ctx.textAlign = 'left';
+    ctx.fillText('藍色斜線 = 相同 Input Row (p+r) 對角廣播共享｜綠色垂直箭頭 = 跨 r 累加出完整 Output Row', 16, H - 10);
+  }
+
+  // ===== Loop & Events =====
+  function tick(ts) {
+    if (!lastTime) lastTime = ts;
+    const dt = ts - lastTime;
+    lastTime = ts;
+
+    if (playing) {
+      animPhase += (dt / (BASE_CYCLE_MS / speed));
+      if (animPhase >= 1) {
+        animPhase -= 1;
+        cycle++;
+        if (mode === 'tpu' && cycle > 13) cycle = 0; // loop TPU wavefront cleanly
+        updateHighlights();
+      }
+    }
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById('modeTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab-btn');
+    if (!btn) return;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+    cycle = 0;
+    animPhase = 0;
+    renderMeta();
+    draw();
+  });
+
+  playBtn.addEventListener('click', () => {
+    playing = !playing;
+    playBtn.textContent = playing ? '⏸ 暫停' : '▶ 播放';
+    playBtn.classList.toggle('primary', !playing);
+  });
+
+  stepBtn.addEventListener('click', () => {
+    playing = false;
+    playBtn.textContent = '▶ 播放';
+    playBtn.classList.add('primary');
+    cycle++;
+    if (mode === 'tpu' && cycle > 13) cycle = 0;
+    animPhase = 0.65;
+    updateHighlights();
+    draw();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    cycle = 0;
+    animPhase = 0;
+    updateHighlights();
+    draw();
+  });
+
+  speedSlider.addEventListener('input', (e) => {
+    speed = parseFloat(e.target.value);
+    speedVal.textContent = speed.toFixed(1) + 'x';
+  });
+
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    draw();
+  });
+
+  // Init
+  playBtn.textContent = '⏸ 暫停';
+  playBtn.classList.remove('primary');
+  resizeCanvas();
+  renderMeta();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
